@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { ConfigProvider, Layout, Space, theme as antdTheme } from 'antd';
 import Header from './components/Header';
 import SummaryCards from './components/SummaryCards';
 import ChartsRow from './components/ChartsRow';
@@ -23,9 +24,12 @@ function loadPreferences(): Preferences {
   try {
     const raw = localStorage.getItem(PREFS_STORAGE_KEY);
     const parsed = raw ? (JSON.parse(raw) as Partial<Preferences>) : {};
-    return { theme: parsed.theme === 'dark' ? 'dark' : 'light' };
+    return {
+      theme: parsed.theme === 'dark' ? 'dark' : 'light',
+      categories: Array.isArray(parsed.categories) ? parsed.categories : [],
+    };
   } catch {
-    return { theme: 'light' };
+    return { theme: 'light', categories: [] };
   }
 }
 
@@ -67,19 +71,66 @@ export default function App() {
     name,
     amount,
     necessity,
+    category,
   }: {
     name: string;
     amount: number;
     necessity: Necessity;
+    category: string;
   }) => {
     const newItem: SpendingItem = {
       id: `item_${Date.now()}_${Math.random().toString(36).slice(2, 6)}`,
       name,
       amount,
       necessity,
+      category,
       paid: false,
     };
     updateCurrentMonth((m) => ({ ...m, items: [...(m.items || []), newItem] }));
+  };
+
+  const handleAddCategory = (cat: string) => {
+    const trimmed = cat.trim();
+    if (!trimmed) return;
+    setPreferences((p) => {
+      if (p.categories.some((c) => c.toLowerCase() === trimmed.toLowerCase())) {
+        return p;
+      }
+      return { ...p, categories: [...p.categories, trimmed] };
+    });
+  };
+
+  const handleDeleteCategory = (cat: string) => {
+    setPreferences((p) => ({
+      ...p,
+      categories: p.categories.filter((c) => c !== cat),
+    }));
+  };
+
+  const handleEditCategory = (oldCat: string, newCat: string) => {
+    const trimmed = newCat.trim();
+    if (!trimmed || trimmed === oldCat) return;
+    setPreferences((p) => {
+      if (p.categories.some((c) => c.toLowerCase() === trimmed.toLowerCase() && c !== oldCat)) {
+        return p;
+      }
+      return {
+        ...p,
+        categories: p.categories.map((c) => (c === oldCat ? trimmed : c)),
+      };
+    });
+    setData((prev) => {
+      const next: BudgetData = {};
+      Object.entries(prev).forEach(([ym, month]) => {
+        next[ym] = {
+          ...month,
+          items: (month.items || []).map((item) =>
+            item.category === oldCat ? { ...item, category: trimmed } : item
+          ),
+        };
+      });
+      return next;
+    });
   };
 
   const handleTogglePaid = (id: string) => {
@@ -98,45 +149,92 @@ export default function App() {
     }));
   };
 
+  const handleEditItem = (updated: SpendingItem) => {
+    updateCurrentMonth((m) => ({
+      ...m,
+      items: (m.items || []).map((item) => (item.id === updated.id ? updated : item)),
+    }));
+  };
+
   const handleClearList = () => {
     updateCurrentMonth((m) => ({ ...m, items: [] }));
   };
 
+  const isDark = preferences.theme === 'dark';
+
   return (
-    <>
-      <Header
-        currentMonth={currentMonth}
-        onMonthChange={setCurrentMonth}
-        onOpenPreferences={() => setIsPrefsOpen(true)}
-      />
-
-      <main className="w-full max-w-screen-2xl mx-auto px-6 lg:px-8 py-6 space-y-6">
-        <SummaryCards
-          income={income}
-          totalSpent={totalSpent}
-          itemCount={items.length}
-          onIncomeChange={handleIncomeChange}
+    <ConfigProvider
+      theme={{
+        algorithm: isDark ? antdTheme.darkAlgorithm : antdTheme.defaultAlgorithm,
+        token: {
+          colorPrimary: '#6366f1',
+          borderRadius: 10,
+          ...(isDark
+            ? {
+                colorBgLayout: '#0f172a',
+                colorBgContainer: '#1e293b',
+                colorBgElevated: '#1e293b',
+                colorBorder: '#334155',
+                colorBorderSecondary: '#334155',
+              }
+            : {
+                colorBgLayout: '#f8fafc',
+                colorBgContainer: '#ffffff',
+              }),
+        },
+      }}
+    >
+      <Layout style={{ minHeight: '100vh' }}>
+        <Header
+          currentMonth={currentMonth}
+          onMonthChange={setCurrentMonth}
+          onOpenPreferences={() => setIsPrefsOpen(true)}
+          isDark={isDark}
         />
 
-        <ChartsRow data={data} items={items} theme={preferences.theme} />
+        <Layout.Content
+          style={{
+            width: '100%',
+            maxWidth: 1536,
+            margin: '0 auto',
+            padding: '24px 32px',
+          }}
+        >
+          <Space direction="vertical" size={24} style={{ width: '100%' }}>
+            <SummaryCards
+              income={income}
+              totalSpent={totalSpent}
+              itemCount={items.length}
+              onIncomeChange={handleIncomeChange}
+            />
 
-        <SpendingList
-          income={income}
-          totalSpent={totalSpent}
-          items={items}
-          onAddItem={handleAddItem}
-          onTogglePaid={handleTogglePaid}
-          onDeleteItem={handleDeleteItem}
-          onClearList={handleClearList}
+            <ChartsRow data={data} items={items} theme={preferences.theme} />
+
+            <SpendingList
+              income={income}
+              totalSpent={totalSpent}
+              items={items}
+              categories={preferences.categories}
+              onAddItem={handleAddItem}
+              onTogglePaid={handleTogglePaid}
+              onEditItem={handleEditItem}
+              onDeleteItem={handleDeleteItem}
+              onClearList={handleClearList}
+            />
+          </Space>
+        </Layout.Content>
+
+        <PreferencesModal
+          isOpen={isPrefsOpen}
+          theme={preferences.theme}
+          categories={preferences.categories}
+          onThemeChange={(theme) => setPreferences((p) => ({ ...p, theme }))}
+          onAddCategory={handleAddCategory}
+          onEditCategory={handleEditCategory}
+          onDeleteCategory={handleDeleteCategory}
+          onClose={() => setIsPrefsOpen(false)}
         />
-      </main>
-
-      <PreferencesModal
-        isOpen={isPrefsOpen}
-        theme={preferences.theme}
-        onThemeChange={(theme) => setPreferences((p) => ({ ...p, theme }))}
-        onClose={() => setIsPrefsOpen(false)}
-      />
-    </>
+      </Layout>
+    </ConfigProvider>
   );
 }

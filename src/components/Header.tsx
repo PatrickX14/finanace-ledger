@@ -1,55 +1,79 @@
-import { Settings, Wallet } from 'lucide-react';
+import { Button, Input, Layout, Space, Typography } from 'antd';
+import { SettingOutlined, WalletOutlined } from '@ant-design/icons';
 
 interface HeaderProps {
   currentMonth: string;
   onMonthChange: (month: string) => void;
   onOpenPreferences: () => void;
+  isDark: boolean;
 }
 
 export default function Header({
   currentMonth,
   onMonthChange,
   onOpenPreferences,
+  isDark,
 }: HeaderProps) {
   return (
-    <header className="bg-white border-b border-slate-200 sticky top-0 z-30">
-      <div className="w-full max-w-screen-2xl mx-auto px-6 lg:px-8 h-16 flex items-center justify-between">
-        <div className="flex items-center gap-3">
-          <div className="w-9 h-9 rounded-xl bg-indigo-600 text-white flex items-center justify-center shadow-sm">
-            <Wallet className="w-5 h-5" />
-          </div>
-          <div>
-            <h1 className="text-lg font-bold tracking-tight text-slate-900 leading-none">
-              Monthly Budget
-            </h1>
-            <p className="text-xs text-slate-500 mt-0.5">
-              Input income &amp; list what you&apos;ll spend on
-            </p>
-          </div>
+    <Layout.Header
+      style={{
+        position: 'sticky',
+        top: 0,
+        zIndex: 30,
+        padding: '0 32px',
+        height: 64,
+        lineHeight: 'normal',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'space-between',
+        background: isDark ? '#1e293b' : '#ffffff',
+        borderBottom: `1px solid ${isDark ? '#334155' : '#e2e8f0'}`,
+      }}
+    >
+      <Space size={12} align="center">
+        <div
+          style={{
+            width: 36,
+            height: 36,
+            borderRadius: 10,
+            background: '#4f46e5',
+            color: '#fff',
+            display: 'flex',
+            alignItems: 'center',
+            justifyContent: 'center',
+            fontSize: 18,
+          }}
+        >
+          <WalletOutlined />
         </div>
+        <div>
+          <Typography.Title level={5} style={{ margin: 0, lineHeight: 1.2 }}>
+            Monthly Budget
+          </Typography.Title>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            Input income &amp; list what you&apos;ll spend on
+          </Typography.Text>
+        </div>
+      </Space>
 
-        <div className="flex items-center gap-2">
-          <label htmlFor="monthPicker" className="text-xs font-medium text-slate-500 hidden sm:inline">
-            Month:
-          </label>
-          <input
-            id="monthPicker"
-            type="month"
-            value={currentMonth}
-            onChange={(e) => e.target.value && onMonthChange(e.target.value)}
-            className="px-3 py-1.5 text-sm border border-slate-200 rounded-lg bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-          />
-          <button
-            type="button"
-            onClick={onOpenPreferences}
-            title="Preferences"
-            aria-label="Preferences"
-            className="p-2 text-slate-500 hover:text-slate-900 hover:bg-slate-100 rounded-lg transition-colors"
-          >
-            <Settings className="w-4 h-4" />
-          </button>
-        </div>
-      </div>
-    </header>
+      <Space size={8} align="center">
+        <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+          Month:
+        </Typography.Text>
+        <Input
+          type="month"
+          value={currentMonth}
+          onChange={(e) => e.target.value && onMonthChange(e.target.value)}
+          style={{ width: 155 }}
+        />
+        <Button
+          type="text"
+          icon={<SettingOutlined />}
+          onClick={onOpenPreferences}
+          aria-label="Preferences"
+          title="Preferences"
+        />
+      </Space>
+    </Layout.Header>
   );
 }

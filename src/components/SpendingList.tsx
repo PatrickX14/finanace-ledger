@@ -1,5 +1,22 @@
 import { useRef, useState } from 'react';
-import { ListPlus, Plus, Trash2 } from 'lucide-react';
+import {
+  Button,
+  Card,
+  Checkbox,
+  Empty,
+  Form,
+  Input,
+  InputNumber,
+  List,
+  Modal,
+  Progress,
+  Select,
+  Space,
+  Tag,
+  Typography,
+} from 'antd';
+import type { InputRef } from 'antd';
+import { DeleteOutlined, EditOutlined, PlusOutlined } from '@ant-design/icons';
 import type { Necessity, SpendingItem } from '../types';
 import { formatCurrency } from '../utils/format';
 
@@ -7,8 +24,15 @@ interface SpendingListProps {
   income: number;
   totalSpent: number;
   items: SpendingItem[];
-  onAddItem: (item: { name: string; amount: number; necessity: Necessity }) => void;
+  categories: string[];
+  onAddItem: (item: {
+    name: string;
+    amount: number;
+    necessity: Necessity;
+    category: string;
+  }) => void;
   onTogglePaid: (id: string) => void;
+  onEditItem: (item: SpendingItem) => void;
   onDeleteItem: (id: string) => void;
   onClearList: () => void;
 }
@@ -17,15 +41,23 @@ export default function SpendingList({
   income,
   totalSpent,
   items,
+  categories,
   onAddItem,
   onTogglePaid,
+  onEditItem,
   onDeleteItem,
   onClearList,
 }: SpendingListProps) {
   const [name, setName] = useState('');
-  const [amount, setAmount] = useState('');
+  const [amount, setAmount] = useState<number | null>(null);
   const [necessity, setNecessity] = useState<Necessity>('necessary');
-  const nameInputRef = useRef<HTMLInputElement | null>(null);
+  const [category, setCategory] = useState<string>('Uncategorized');
+  const [editingItem, setEditingItem] = useState<SpendingItem | null>(null);
+  const [editName, setEditName] = useState('');
+  const [editAmount, setEditAmount] = useState<number | null>(null);
+  const [editNecessity, setEditNecessity] = useState<Necessity>('necessary');
+  const [editCategory, setEditCategory] = useState<string>('Uncategorized');
+  const nameInputRef = useRef<InputRef | null>(null);
 
   const remaining = income - totalSpent;
   const pct =
@@ -35,164 +67,222 @@ export default function SpendingList({
       ? 100
       : 0;
 
-  const barColor =
-    remaining < 0 ? 'bg-rose-500' : pct > 80 ? 'bg-amber-500' : 'bg-indigo-600';
+  const progressStatus =
+    remaining < 0 ? 'exception' : pct > 80 ? 'active' : 'normal';
 
-  const handleSubmit = (e: React.FormEvent<HTMLFormElement>) => {
-    e.preventDefault();
+  const categoryOptions = [
+    { value: 'Uncategorized', label: 'Uncategorized' },
+    ...categories.map((cat) => ({ value: cat, label: cat })),
+  ];
+
+  const selectedCategory =
+    category === 'Uncategorized' || categories.includes(category)
+      ? category
+      : 'Uncategorized';
+
+  const handleSubmit = () => {
     const trimmed = name.trim();
-    const parsedAmount = parseFloat(amount);
-    if (!trimmed || Number.isNaN(parsedAmount) || parsedAmount <= 0) return;
+    if (!trimmed || !amount || amount <= 0) return;
 
-    onAddItem({ name: trimmed, amount: parsedAmount, necessity });
+    onAddItem({ name: trimmed, amount, necessity, category: selectedCategory });
     setName('');
-    setAmount('');
+    setAmount(null);
     nameInputRef.current?.focus();
   };
 
+  const openEditModal = (item: SpendingItem) => {
+    setEditingItem(item);
+    setEditName(item.name);
+    setEditAmount(item.amount);
+    setEditNecessity(item.necessity);
+    setEditCategory(item.category || 'Uncategorized');
+  };
+
+  const handleSaveEdit = () => {
+    if (!editingItem) return;
+    const trimmed = editName.trim();
+    if (!trimmed || !editAmount || editAmount <= 0) return;
+
+    onEditItem({
+      ...editingItem,
+      name: trimmed,
+      amount: editAmount,
+      necessity: editNecessity,
+      category: editCategory,
+    });
+    setEditingItem(null);
+  };
+
   return (
-    <>
-      {/* Progress Bar */}
-      <section className="bg-white rounded-2xl p-4 border border-slate-200 shadow-xs">
-        <div className="flex items-center justify-between text-xs font-medium text-slate-600 mb-2">
-          <span>Budget Usage</span>
-          <span className="tabular-nums">{pct}%</span>
+    <Space direction="vertical" size={16} style={{ width: '100%' }}>
+      {/* Budget Usage Progress */}
+      <Card size="small">
+        <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: 4 }}>
+          <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+            Budget Usage
+          </Typography.Text>
+          <Typography.Text strong style={{ fontSize: 12 }}>
+            {pct}%
+          </Typography.Text>
         </div>
-        <div className="w-full h-2.5 bg-slate-100 rounded-full overflow-hidden">
-          <div
-            className={`h-full rounded-full transition-all duration-300 ${barColor}`}
-            style={{ width: `${pct}%` }}
-          />
-        </div>
-      </section>
+        <Progress
+          percent={pct}
+          showInfo={false}
+          status={progressStatus}
+          strokeColor={remaining < 0 ? '#f43f5e' : pct > 80 ? '#f59e0b' : '#4f46e5'}
+        />
+      </Card>
 
       {/* Quick Add Spending Item Form */}
-      <section className="bg-white rounded-2xl p-5 border border-slate-200 shadow-xs">
-        <h2 className="text-sm font-semibold text-slate-900 mb-3">Add Spending Item</h2>
-        <form onSubmit={handleSubmit} className="flex flex-col sm:flex-row gap-3">
-          <input
+      <Card title="Add Spending Item" size="small">
+        <Form
+          layout="inline"
+          onFinish={handleSubmit}
+          style={{ display: 'flex', flexWrap: 'wrap', gap: 12 }}
+        >
+          <Input
             ref={nameInputRef}
-            type="text"
-            required
+            placeholder="What will you spend on? (e.g., Rent, Groceries, Internet)"
             maxLength={80}
             value={name}
             onChange={(e) => setName(e.target.value)}
-            placeholder="What will you spend on? (e.g., Rent, Groceries, Internet)"
-            className="flex-1 px-3.5 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
+            style={{ flex: 1, minWidth: 220 }}
+            required
           />
-          <div className="relative sm:w-40">
-            <span className="absolute left-3.5 top-1/2 -translate-y-1/2 text-slate-400 text-sm font-medium">
-              ฿
-            </span>
-            <input
-              type="number"
-              step="0.01"
-              min="0.01"
-              required
-              value={amount}
-              onChange={(e) => setAmount(e.target.value)}
-              placeholder="0.00"
-              className="w-full pl-7 pr-3 py-2.5 text-sm border border-slate-200 rounded-xl focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500 tabular-nums"
-            />
-          </div>
-          <select
+          <InputNumber
+            prefix="฿"
+            min={0.01}
+            step={10}
+            precision={2}
+            placeholder="0.00"
+            value={amount}
+            onChange={(val) => setAmount(val)}
+            style={{ width: 150 }}
+          />
+          <Select<Necessity>
             value={necessity}
-            onChange={(e) => setNecessity(e.target.value as Necessity)}
-            className="sm:w-40 px-3 py-2.5 text-sm border border-slate-200 rounded-xl bg-white focus:outline-none focus:ring-2 focus:ring-indigo-500/20 focus:border-indigo-500"
-          >
-            <option value="necessary">Necessary</option>
-            <option value="unnecessary">Unnecessary</option>
-          </select>
-          <button
-            type="submit"
-            className="inline-flex items-center justify-center gap-1.5 px-5 py-2.5 text-sm font-semibold text-white bg-indigo-600 rounded-xl hover:bg-indigo-700 shadow-xs transition-colors whitespace-nowrap"
-          >
-            <Plus className="w-4 h-4" />
-            <span>Add</span>
-          </button>
-        </form>
-      </section>
+            onChange={(val) => setNecessity(val)}
+            style={{ width: 140 }}
+            options={[
+              { value: 'necessary', label: 'Necessary' },
+              { value: 'unnecessary', label: 'Unnecessary' },
+            ]}
+          />
+          <Select<string>
+            value={selectedCategory}
+            onChange={(val) => setCategory(val)}
+            style={{ width: 160 }}
+            options={categoryOptions}
+          />
+          <Button type="primary" htmlType="submit" icon={<PlusOutlined />}>
+            Add
+          </Button>
+        </Form>
+      </Card>
 
       {/* Spending List */}
-      <section className="bg-white rounded-2xl border border-slate-200 shadow-xs overflow-hidden">
-        <div className="px-5 py-4 border-b border-slate-200 flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">Spending List</h2>
-            <p className="text-xs text-slate-500">Planned expenses for this month</p>
-          </div>
-          {items.length > 0 && (
-            <button
-              type="button"
-              onClick={onClearList}
-              className="text-xs font-medium text-rose-600 hover:text-rose-700"
-            >
+      <Card
+        title="Spending List"
+        extra={
+          items.length > 0 ? (
+            <Button type="link" danger size="small" onClick={onClearList}>
               Clear List
-            </button>
-          )}
-        </div>
-
+            </Button>
+          ) : null
+        }
+      >
         {items.length === 0 ? (
-          <div className="py-12 px-4 text-center">
-            <div className="w-12 h-12 rounded-full bg-slate-100 text-slate-400 flex items-center justify-center mx-auto mb-3">
-              <ListPlus className="w-6 h-6" />
-            </div>
-            <h3 className="text-sm font-semibold text-slate-900">No spending items yet</h3>
-            <p className="text-xs text-slate-500 mt-1">
-              Enter your income above and add what you plan to spend on.
-            </p>
-          </div>
+          <Empty description="No spending items yet. Enter your income above and add what you plan to spend on." />
         ) : (
-          <ul className="divide-y divide-slate-100">
-            {items.map((item) => {
+          <List
+            dataSource={items}
+            renderItem={(item) => {
               const isUnnecessary = item.necessity === 'unnecessary';
-              const badgeClass = isUnnecessary
-                ? 'bg-amber-50 text-amber-700 border-amber-200/60'
-                : 'bg-indigo-50 text-indigo-700 border-indigo-200/60';
-
               return (
-                <li
-                  key={item.id}
-                  className="px-5 py-3.5 flex items-center justify-between gap-4 hover:bg-slate-50/80 transition-colors"
-                >
-                  <div className="flex items-center gap-3 min-w-0">
-                    <input
-                      type="checkbox"
-                      checked={Boolean(item.paid)}
-                      onChange={() => onTogglePaid(item.id)}
-                      className="w-4 h-4 rounded border-slate-300 text-indigo-600 focus:ring-indigo-500 cursor-pointer"
-                    />
-                    <span
-                      className={`text-sm font-medium truncate ${
-                        item.paid ? 'line-through text-slate-400' : 'text-slate-900'
-                      }`}
-                    >
-                      {item.name}
-                    </span>
-                    <span
-                      className={`inline-flex items-center px-2 py-0.5 rounded-full text-[11px] font-medium border ${badgeClass}`}
-                    >
-                      {isUnnecessary ? 'Unnecessary' : 'Necessary'}
-                    </span>
-                  </div>
-                  <div className="flex items-center gap-3 shrink-0">
-                    <span className="text-sm font-semibold text-slate-900 tabular-nums">
+                <List.Item
+                  actions={[
+                    <Typography.Text strong key="amount">
                       {formatCurrency(item.amount)}
-                    </span>
-                    <button
-                      type="button"
+                    </Typography.Text>,
+                    <Button
+                      key="edit"
+                      type="text"
+                      icon={<EditOutlined />}
+                      onClick={() => openEditModal(item)}
+                      aria-label="Edit item"
+                    />,
+                    <Button
+                      key="delete"
+                      type="text"
+                      danger
+                      icon={<DeleteOutlined />}
                       onClick={() => onDeleteItem(item.id)}
                       aria-label="Delete item"
-                      className="p-1.5 text-slate-400 hover:text-rose-600 hover:bg-rose-50 rounded-lg transition-colors"
-                    >
-                      <Trash2 className="w-4 h-4" />
-                    </button>
-                  </div>
-                </li>
+                    />,
+                  ]}
+                >
+                  <Space size={12}>
+                    <Checkbox
+                      checked={Boolean(item.paid)}
+                      onChange={() => onTogglePaid(item.id)}
+                    />
+                    <Typography.Text delete={Boolean(item.paid)} strong={!item.paid}>
+                      {item.name}
+                    </Typography.Text>
+                    <Tag color={isUnnecessary ? 'gold' : 'geekblue'}>
+                      {isUnnecessary ? 'Unnecessary' : 'Necessary'}
+                    </Tag>
+                    <Tag>{item.category || 'Uncategorized'}</Tag>
+                  </Space>
+                </List.Item>
               );
-            })}
-          </ul>
+            }}
+          />
         )}
-      </section>
-    </>
+      </Card>
+
+      <Modal
+        open={Boolean(editingItem)}
+        title="Edit Spending Item"
+        onCancel={() => setEditingItem(null)}
+        onOk={handleSaveEdit}
+        okText="Save"
+      >
+        <Space direction="vertical" size={12} style={{ width: '100%', paddingTop: 8 }}>
+          <Input
+            placeholder="Item name"
+            maxLength={80}
+            value={editName}
+            onChange={(e) => setEditName(e.target.value)}
+            onPressEnter={handleSaveEdit}
+          />
+          <InputNumber
+            prefix="฿"
+            min={0.01}
+            step={10}
+            precision={2}
+            placeholder="0.00"
+            value={editAmount}
+            onChange={(val) => setEditAmount(val)}
+            style={{ width: '100%' }}
+          />
+          <Select<Necessity>
+            value={editNecessity}
+            onChange={(val) => setEditNecessity(val)}
+            style={{ width: '100%' }}
+            options={[
+              { value: 'necessary', label: 'Necessary' },
+              { value: 'unnecessary', label: 'Unnecessary' },
+            ]}
+          />
+          <Select<string>
+            value={editCategory}
+            onChange={(val) => setEditCategory(val)}
+            style={{ width: '100%' }}
+            options={categoryOptions}
+          />
+        </Space>
+      </Modal>
+    </Space>
   );
 }

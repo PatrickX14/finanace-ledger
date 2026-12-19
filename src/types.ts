@@ -5,6 +5,7 @@ export interface SpendingItem {
   name: string;
   amount: number;
   necessity: Necessity;
+  category?: string;
   paid: boolean;
 }
 
@@ -19,4 +20,7 @@ export type Theme = 'light' | 'dark';
 
 export interface Preferences {
   theme: Theme;
+  categories: string[];
 }
+
+export type PieMode = 'necessity' | 'category';

@@ -27,6 +27,8 @@
     ]
   },
   "dependencies": {
+    "@ant-design/icons": "^6.3.4",
+    "antd": "^6.7.4",
     "chart.js": "^4.6.3",
     "lucide-react": "^1.94.0",
     "react": "^19.3.1",

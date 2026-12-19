@@ -1,7 +1,19 @@
-import { useEffect, useRef } from 'react';
+import { useEffect, useRef, useState } from 'react';
+import { Card, Col, Divider, Empty, Row, Segmented, Typography } from 'antd';
 import Chart from 'chart.js/auto';
-import type { BudgetData, SpendingItem, Theme } from '../types';
+import type { BudgetData, PieMode, SpendingItem, Theme } from '../types';
 import { formatCurrency, formatMonthLabel } from '../utils/format';
+
+const CATEGORY_COLORS = [
+  '#4f46e5',
+  '#10b981',
+  '#f59e0b',
+  '#f43f5e',
+  '#06b6d4',
+  '#8b5cf6',
+  '#ec4899',
+  '#84cc16',
+];
 
 interface ChartsRowProps {
   data: BudgetData;
@@ -15,6 +27,7 @@ export default function ChartsRow({ data, items, theme }: ChartsRowProps) {
   const lineChartRef = useRef<Chart | null>(null);
   const pieChartRef = useRef<Chart | null>(null);
 
+  const [pieMode, setPieMode] = useState<PieMode>('necessity');
   const isDark = theme === 'dark';
 
   const necessaryTotal = items.reduce(
@@ -25,6 +38,13 @@ export default function ChartsRow({ data, items, theme }: ChartsRowProps) {
     (sum, item) => (item.necessity === 'unnecessary' ? sum + item.amount : sum),
     0
   );
+
+  const categoryTotalsMap = items.reduce<Record<string, number>>((acc, item) => {
+    const cat = item.category || 'Uncategorized';
+    acc[cat] = (acc[cat] || 0) + item.amount;
+    return acc;
+  }, {});
+  const categoryEntries = Object.entries(categoryTotalsMap).sort((a, b) => b[1] - a[1]);
 
   const months = Object.keys(data)
     .filter((ym) => {
@@ -177,14 +197,27 @@ export default function ChartsRow({ data, items, theme }: ChartsRowProps) {
     const ctx = pieCanvasRef.current.getContext('2d');
     if (!ctx) return;
 
+    const pieLabels =
+      pieMode === 'necessity'
+        ? ['Necessary', 'Unnecessary']
+        : categoryEntries.map(([cat]) => cat);
+    const pieData =
+      pieMode === 'necessity'
+        ? [necessaryTotal, unnecessaryTotal]
+        : categoryEntries.map(([, total]) => total);
+    const pieColors =
+      pieMode === 'necessity'
+        ? ['#4f46e5', '#f59e0b']
+        : categoryEntries.map((_, idx) => CATEGORY_COLORS[idx % CATEGORY_COLORS.length]);
+
     pieChartRef.current = new Chart(ctx, {
       type: 'pie',
       data: {
-        labels: ['Necessary', 'Unnecessary'],
+        labels: pieLabels,
         datasets: [
           {
-            data: [necessaryTotal, unnecessaryTotal],
-            backgroundColor: ['#4f46e5', '#f59e0b'],
+            data: pieData,
+            backgroundColor: pieColors,
             borderWidth: 2,
             borderColor: isDark ? '#1e293b' : '#ffffff',
           },
@@ -213,61 +246,108 @@ export default function ChartsRow({ data, items, theme }: ChartsRowProps) {
         pieChartRef.current = null;
       }
     };
-  }, [necessaryTotal, unnecessaryTotal, items.length, isDark]);
+  }, [pieMode, necessaryTotal, unnecessaryTotal, JSON.stringify(categoryEntries), items.length, isDark]);
 
   return (
-    <section className="grid grid-cols-1 lg:grid-cols-10 gap-6 items-stretch">
-      {/* Monthly Comparison Line Chart (70%) */}
-      <div className="lg:col-span-7 bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col">
-        <div className="mb-4 flex items-center justify-between">
-          <div>
-            <h2 className="text-base font-semibold text-slate-900">Monthly Comparison</h2>
-            <p className="text-xs text-slate-500">
-              Income vs. Expense vs. Necessary &amp; Unnecessary spending across months
-            </p>
+    <Row gutter={[24, 24]} align="stretch">
+      {/* Monthly Comparison Line Chart (~70%) */}
+      <Col xs={24} lg={17}>
+        <Card
+          title="Monthly Comparison"
+          extra={
+            <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+              Income vs. Expense vs. Necessary &amp; Unnecessary
+            </Typography.Text>
+          }
+          style={{ height: '100%' }}
+        >
+          <div style={{ height: 270, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            {months.length > 0 ? (
+              <canvas ref={lineCanvasRef} />
+            ) : (
+              <Empty description="Add income or spending items to see monthly trends" />
+            )}
           </div>
-        </div>
-        <div className="relative flex-1 min-h-64 flex items-center justify-center">
-          {months.length > 0 ? (
-            <canvas ref={lineCanvasRef} />
-          ) : (
-            <p className="text-xs text-slate-400 text-center">
-              Add income or spending items to see monthly trends
-            </p>
-          )}
-        </div>
-      </div>
+        </Card>
+      </Col>
 
-      {/* Necessary vs Unnecessary Pie Chart (30%) */}
-      <div className="lg:col-span-3 bg-white rounded-2xl p-5 border border-slate-200 shadow-xs flex flex-col justify-between">
-        <div className="mb-4">
-          <h2 className="text-base font-semibold text-slate-900">Expense Breakdown</h2>
-          <p className="text-xs text-slate-500">Necessary vs. Unnecessary</p>
-        </div>
-        <div className="relative h-56 flex items-center justify-center">
-          {items.length > 0 ? (
-            <canvas ref={pieCanvasRef} />
+      {/* Pie Chart: Necessity vs Category (~30%) */}
+      <Col xs={24} lg={7}>
+        <Card
+          title="Expense Breakdown"
+          extra={
+            <Segmented<PieMode>
+              size="small"
+              value={pieMode}
+              onChange={(val) => setPieMode(val)}
+              options={[
+                { label: 'Necessity', value: 'necessity' },
+                { label: 'Category', value: 'category' },
+              ]}
+            />
+          }
+          style={{ height: '100%' }}
+        >
+          <div style={{ height: 210, display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+            {items.length > 0 ? (
+              <canvas ref={pieCanvasRef} />
+            ) : (
+              <Empty description="Add spending items to see the comparison" />
+            )}
+          </div>
+          <Divider style={{ margin: '12px 0' }} />
+          {pieMode === 'necessity' ? (
+            <Row gutter={8}>
+              <Col span={12}>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  Necessary:
+                </Typography.Text>
+                <div>
+                  <Typography.Text strong style={{ color: '#6366f1' }}>
+                    {formatCurrency(necessaryTotal)}
+                  </Typography.Text>
+                </div>
+              </Col>
+              <Col span={12}>
+                <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                  Unnecessary:
+                </Typography.Text>
+                <div>
+                  <Typography.Text strong style={{ color: '#f59e0b' }}>
+                    {formatCurrency(unnecessaryTotal)}
+                  </Typography.Text>
+                </div>
+              </Col>
+            </Row>
           ) : (
-            <p className="text-xs text-slate-400 text-center">
-              Add spending items to see the comparison
-            </p>
+            <Row gutter={[8, 6]}>
+              {categoryEntries.length === 0 ? (
+                <Col span={24}>
+                  <Typography.Text type="secondary" style={{ fontSize: 12 }}>
+                    No category data yet
+                  </Typography.Text>
+                </Col>
+              ) : (
+                categoryEntries.map(([cat, total], idx) => (
+                  <Col span={12} key={cat}>
+                    <Typography.Text type="secondary" style={{ fontSize: 12 }} ellipsis>
+                      {cat}:
+                    </Typography.Text>
+                    <div>
+                      <Typography.Text
+                        strong
+                        style={{ color: CATEGORY_COLORS[idx % CATEGORY_COLORS.length] }}
+                      >
+                        {formatCurrency(total)}
+                      </Typography.Text>
+                    </div>
+                  </Col>
+                ))
+              )}
+            </Row>
           )}
-        </div>
-        <div className="mt-4 pt-3 border-t border-slate-100 grid grid-cols-2 gap-2 text-xs">
-          <div>
-            <span className="text-slate-500">Necessary:</span>
-            <p className="font-semibold text-indigo-600 tabular-nums mt-0.5">
-              {formatCurrency(necessaryTotal)}
-            </p>
-          </div>
-          <div>
-            <span className="text-slate-500">Unnecessary:</span>
-            <p className="font-semibold text-amber-600 tabular-nums mt-0.5">
-              {formatCurrency(unnecessaryTotal)}
-            </p>
-          </div>
-        </div>
-      </div>
-    </section>
+        </Card>
+      </Col>
+    </Row>
   );
 }
